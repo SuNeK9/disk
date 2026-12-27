@@ -1,6 +1,6 @@
 # disk — 文件扫描、AI 建议与交互式清理命令行工具
 
-[English](README.md) | [常见问题 FAQ](FAQ.md)
+[English](README.md) | [常见问题 FAQ](FAQ.md) | [贡献指南](CONTRIBUTING.md)
 
 [![代码扫描开放告警数](badges/code-scanning.svg)](https://github.com/shootercheng/disk/security/code-scanning)
 
