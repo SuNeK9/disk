@@ -21,6 +21,9 @@ type Scanner struct {
 }
 
 func NewScanner(thresholdByte int64, outPutFile *os.File, u usage.SizeProvider) *Scanner {
+	if u == nil {
+		u = new(usage.LogicalUsage)
+	}
 	return &Scanner{
 		thresholdByte: thresholdByte,
 		outPutFile:    outPutFile,
@@ -36,7 +39,7 @@ func (s *Scanner) ScanInputPath(path string) int64 {
 			Path:      path,
 			SizeBytes: size,
 		}
-		s.recordOverThresHoldFile(entry)
+		s.RecordOverThresHoldFile(entry)
 	}
 	return size
 }
@@ -62,7 +65,7 @@ func (s *Scanner) ScanFileByPath(path string) int64 {
 					Path:      currenDirPath,
 					SizeBytes: dirSize,
 				}
-				s.recordOverThresHoldFile(entry)
+				s.RecordOverThresHoldFile(entry)
 			}
 			fileSumSize += dirSize
 			continue
@@ -83,7 +86,7 @@ func (s *Scanner) ScanFileByPath(path string) int64 {
 					Path:      filePath,
 					SizeBytes: fileSize,
 				}
-				s.recordOverThresHoldFile(entry)
+				s.RecordOverThresHoldFile(entry)
 			}
 		}
 	}
@@ -99,7 +102,7 @@ func (s *Scanner) writeThresholdPathInfo(content string) {
 	}
 }
 
-func (s *Scanner) recordOverThresHoldFile(scanEntry *ScanEntry) {
+func (s *Scanner) RecordOverThresHoldFile(scanEntry *ScanEntry) {
 	humanSize := ConvertUnit(scanEntry.SizeBytes)
 	scanEntry.SizeHuman = humanSize
 	content := fmt.Sprintf("[%s]:%s,%s\n", scanEntry.Type, scanEntry.Path, humanSize)

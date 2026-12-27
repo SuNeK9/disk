@@ -110,7 +110,7 @@ func scanFile() {
 	outPutFile, err := os.Stat(outputPath)
 	if err == nil {
 		if outPutFile.IsDir() {
-			outputPath = outputPath + string(os.PathSeparator) + "scan.txt"
+			outputPath = outputPath + system.FileSeparator + "scan.txt"
 		}
 		delExistsFile(outputPath)
 	}
@@ -130,7 +130,8 @@ func scanFile() {
 	if parallelism == 1 {
 		sc.ScanInputPath(rootPath)
 	} else {
-		sc.ScanInputPathParallel(rootPath, parallelism)
+		ps := scan.NewParallelScanner(parallelism, sc)
+		ps.Scan(rootPath)
 	}
 	cost_time := time.Since(t)
 	fmt.Printf("%s%s\n", locales.GetMsg(constants.MAIN_SCAN_TIME_KEY), cost_time)

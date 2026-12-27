@@ -14,7 +14,7 @@ run:
 	go run .
 
 test:
-	go test ./...
+	go test -v ./...
 
 clean:
 	@rm -rf bin
