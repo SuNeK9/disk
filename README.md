@@ -1,6 +1,6 @@
 # disk — File Scan, AI Advisor & Interactive Cleanup CLI
 
-[中文文档](README_zh.md) | [FAQ](FAQ.md)
+[中文文档](README_zh.md) | [FAQ](FAQ.md) | [Contributing](CONTRIBUTING.md)
 
 [![Code scanning](badges/code-scanning.svg)](https://github.com/shootercheng/disk/security/code-scanning)
 
