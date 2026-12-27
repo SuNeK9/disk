@@ -5,217 +5,113 @@ import (
 	"os"
 	"sync"
 
-	"github.com/shootercheng/disk/v3/internal/usage"
 	"github.com/shootercheng/disk/v3/pkg/constants"
 	"github.com/shootercheng/disk/v3/pkg/locales"
 	"github.com/shootercheng/disk/v3/pkg/system"
 )
 
-type parallelScanResult struct {
-	path    string
-	size    int64
-	readErr error
-	items   []parallelScanItem
+type ScanFileInfo struct {
+	path string
+	size int64
+	file os.DirEntry
 }
 
-type parallelScanItem struct {
-	entry     *ScanEntry
-	child     *parallelScanResult
-	childDone <-chan *parallelScanResult
-	path      string
-	err       error
+func (s *ScanFileInfo) GetSize() int64 {
+	return s.size
 }
 
-type parallelFileTask struct {
-	entry os.DirEntry
-	path  string
-	size  int64
-	err   error
+type ParallelScanner struct {
+	*Scanner
+	parallelism int
 }
 
-// ScanInputPathParallel scans a root directory using at most parallelism workers.
-// A parallelism value of 1 or less uses the original scanner.
-func (s *Scanner) ScanInputPathParallel(path string, parallelism int) int64 {
-	if parallelism <= 1 {
-		return s.ScanInputPath(path)
+func NewParallelScanner(parallelism int, scanner *Scanner) *ParallelScanner {
+	if parallelism <= 0 {
+		parallelism = 1
+	}
+	return &ParallelScanner{
+		Scanner:     scanner,
+		parallelism: parallelism,
+	}
+}
+
+func (p *ParallelScanner) Scan(path string) *ScanFileInfo {
+	// os.ReadDir => syscall openat getdents64
+	res, err := os.ReadDir(path)
+	if err != nil {
+		fmt.Printf("Failed read dir: %v", err)
 	}
 
-	semaphore := make(chan struct{}, parallelism-1)
-	result := s.scanFileByPathParallel(path, semaphore)
-	s.emitParallelScanResult(result)
-	if result.size >= s.thresholdByte {
-		s.recordOverThresHoldFile(&ScanEntry{
+	fileList := []*ScanFileInfo{}
+	result := &ScanFileInfo{
+		path: path,
+	}
+	for _, file := range res {
+		fileName := file.Name()
+		filePath := path + system.FileSeparator + fileName
+		if file.IsDir() {
+			subDirRes := p.Scan(filePath)
+			result.size += subDirRes.size
+			continue
+		}
+		scanFile := &ScanFileInfo{
+			path: filePath,
+			file: file,
+		}
+		fileList = append(fileList, scanFile)
+	}
+	if len(fileList) > 0 {
+		dirFileSize := p.calFilesSize(fileList)
+		result.size += dirFileSize
+	}
+	if result.size >= p.thresholdByte {
+		entry := &ScanEntry{
 			Type:      constants.FILE_DIR,
 			Path:      path,
 			SizeBytes: result.size,
-		})
-	}
-	return result.size
-}
-
-// ScanFileByPathParallel scans a directory using at most parallelism workers.
-// A parallelism value of 1 or less uses the original scanner.
-func (s *Scanner) ScanFileByPathParallel(path string, parallelism int) int64 {
-	if parallelism <= 1 {
-		return s.ScanFileByPath(path)
-	}
-
-	semaphore := make(chan struct{}, parallelism-1)
-	result := s.scanFileByPathParallel(path, semaphore)
-	s.emitParallelScanResult(result)
-	return result.size
-}
-
-func (s *Scanner) scanFileByPathParallel(path string, semaphore chan struct{}) *parallelScanResult {
-	result := &parallelScanResult{path: path}
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		result.readErr = err
-		return result
-	}
-
-	const fileBatchSize = 256
-	fileTasks := make([]parallelFileTask, 0, fileBatchSize)
-	flushFileTasks := func() {
-		if len(fileTasks) == 0 {
-			return
 		}
-		runParallelFileTasks(fileTasks, semaphore)
-		for _, task := range fileTasks {
-			if task.err != nil {
-				result.items = append(result.items, parallelScanItem{path: task.path, err: task.err})
-				continue
-			}
-			result.size += task.size
-			if task.size >= s.thresholdByte {
-				result.items = append(result.items, parallelScanItem{
-					entry: &ScanEntry{
-						Type:      constants.FILE,
-						Path:      task.path,
-						SizeBytes: task.size,
-					},
-				})
-			}
-		}
-		fileTasks = fileTasks[:0]
-	}
-
-	for _, file := range entries {
-		if file.Type()&os.ModeSymlink != 0 {
-			continue
-		}
-		if file.IsDir() {
-			flushFileTasks()
-			childPath := path + system.FileSeparator + file.Name()
-			select {
-			case semaphore <- struct{}{}:
-				done := make(chan *parallelScanResult, 1)
-				result.items = append(result.items, parallelScanItem{
-					path:      childPath,
-					childDone: done,
-				})
-				go func(childPath string, done chan<- *parallelScanResult) {
-					defer func() { <-semaphore }()
-					done <- s.scanFileByPathParallel(childPath, semaphore)
-				}(childPath, done)
-			default:
-				child := s.scanFileByPathParallel(childPath, semaphore)
-				result.size += child.size
-				result.items = append(result.items, parallelScanItem{child: child})
-			}
-			continue
-		}
-
-		filePath := path + system.FileSeparator + file.Name()
-		fileTasks = append(fileTasks, parallelFileTask{entry: file, path: filePath})
-		if len(fileTasks) == cap(fileTasks) {
-			flushFileTasks()
-		}
-	}
-	flushFileTasks()
-
-	for i := range result.items {
-		item := &result.items[i]
-		if item.childDone != nil {
-			item.child = <-item.childDone
-			item.childDone = nil
-			result.size += item.child.size
-		}
+		p.RecordOverThresHoldFile(entry)
 	}
 	return result
 }
 
-func runParallelFileTasks(tasks []parallelFileTask, semaphore chan struct{}) {
-	if len(tasks) == 0 {
-		return
-	}
-
-	workers := cap(semaphore)
-	if workers > len(tasks)-1 {
-		workers = len(tasks) - 1
-	}
-	chunks := workers + 1
-	var wait sync.WaitGroup
-	for chunk := 1; chunk < chunks; chunk++ {
-		start := len(tasks) * chunk / chunks
-		end := len(tasks) * (chunk + 1) / chunks
-		select {
-		case semaphore <- struct{}{}:
-			wait.Add(1)
-			go func(start, end int) {
-				defer wait.Done()
-				defer func() { <-semaphore }()
-				scanFileInfoTasks(tasks[start:end])
-			}(start, end)
-		default:
-			scanFileInfoTasks(tasks[start:end])
-		}
-	}
-	scanFileInfoTasks(tasks[:len(tasks)/chunks])
-	wait.Wait()
-}
-
-func scanFileInfoTasks(tasks []parallelFileTask) {
-	for i := range tasks {
-		info, err := tasks[i].entry.Info()
-		if err != nil {
-			tasks[i].err = err
-			continue
-		}
-		tasks[i].size = info.Size()
-	}
-}
-
-func (s *Scanner) emitParallelScanResult(result *parallelScanResult) {
-	if result.readErr != nil {
-		fmt.Printf(locales.GetMsg(constants.SCAN_READ_FOLDER_FAIL_KEY), result.path, result.readErr.Error())
-	}
-
-	for _, item := range result.items {
-		if item.err != nil {
-			fmt.Printf(locales.GetMsg(constants.SCAN_GET_FILE_INFO_FAIL_KEY), item.path, item.err.Error())
-		}
-		if item.entry != nil {
-			s.recordOverThresHoldFile(item.entry)
-		}
-		if item.child != nil {
-			s.emitParallelScanResult(item.child)
-			if item.child.size >= s.thresholdByte {
-				s.recordOverThresHoldFile(&ScanEntry{
-					Type:      constants.FILE_DIR,
-					Path:      item.child.path,
-					SizeBytes: item.child.size,
-				})
+func (p *ParallelScanner) calFilesSize(fileList []*ScanFileInfo) int64 {
+	maxChan := make(chan int, p.parallelism)
+	var wg sync.WaitGroup
+	for i, scanFile := range fileList {
+		maxChan <- i
+		wg.Add(1)
+		go func(scanFile *ScanFileInfo) {
+			defer wg.Done()
+			defer func() {
+				<-maxChan
+			}()
+			// file.Info() => sycall newfstatat
+			fileInfo, err := scanFile.file.Info()
+			if err != nil {
+				fmt.Printf(locales.GetMsg(constants.SCAN_GET_FILE_INFO_FAIL_KEY), scanFile.path, err.Error())
+			} else {
+				fileSize, err := p.sizeProvider.Size(scanFile.path, fileInfo)
+				if err != nil {
+					fmt.Printf(locales.GetMsg(constants.SCAN_GET_FILE_SIZE_FAIL_KEY), scanFile.path, err.Error())
+				}
+				scanFile.size = fileSize
 			}
-		}
+			scanFile.size = fileInfo.Size()
+		}(scanFile)
 	}
-}
-
-// ScanEntriesParallel returns the same entries and logical byte total as ScanEntries,
-// while limiting concurrent directory scans to parallelism workers.
-func ScanEntriesParallel(rootPath string, thresholdByte int64, parallelism int) ([]*ScanEntry, int64) {
-	s := NewScanner(thresholdByte, nil, &usage.LogicalUsage{})
-	s.collect = true
-	total := s.ScanInputPathParallel(rootPath, parallelism)
-	return s.entries, total
+	wg.Wait()
+	var result int64
+	for _, scanFile := range fileList {
+		if scanFile.size >= p.thresholdByte {
+			entry := &ScanEntry{
+				Type:      constants.FILE,
+				Path:      scanFile.path,
+				SizeBytes: scanFile.size,
+			}
+			p.RecordOverThresHoldFile(entry)
+		}
+		result += scanFile.size
+	}
+	return result
 }
