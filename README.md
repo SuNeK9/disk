@@ -113,7 +113,7 @@ flowchart TD
 | `-l` | `string` | `en` | Output language environment (`en` or `zh`) |
 | `-a` | `string` | `""` | AI advice JSON file path (in `advisor` mode, defaults to `advice.json` if omitted; in `clean` mode, optionally loads advice from this file to display hints before each prompt) |
 
-Running the binary without any arguments prints the flag defaults and exits with code `1`.
+Running the binary without any arguments prints the flag defaults and exits with code `1`. An unrecognized `-m` value also exits with code `1`.
 
 ### `disk-tools` (`cmd/disk-tools`)
 
