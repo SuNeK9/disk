@@ -98,7 +98,6 @@ func (p *ParallelScanner) calFilesSize(fileList []*ScanFileInfo) int64 {
 				}
 				scanFile.size = fileSize
 			}
-			scanFile.size = fileInfo.Size()
 		}(scanFile)
 	}
 	wg.Wait()
