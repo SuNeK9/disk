@@ -243,6 +243,8 @@ export LLM_REQUEST_RETRY=3
 disk -m=advisor -o=scan.txt -a=advice.json -l=zh
 ```
 
+AI 建议模式不再输出每次请求的调试计时信息，重试提示仍保留在标准输出。
+
 生成的 `advice.json` 示例内容如下（包含绑定条目的 `id` 字段）：
 
 ```json

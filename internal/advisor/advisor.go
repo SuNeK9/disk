@@ -288,10 +288,7 @@ func (a *Advisor) adviseBatch(batch []ScanEntry) ([]Advice, error) {
 		req.Header.Set("Authorization", "Bearer "+a.cfg.APIKey)
 	}
 
-	start := time.Now()
-	fmt.Println("request start time:", start)
 	resp, err := a.client.Do(req)
-	fmt.Println("request llm time:", time.Since(start))
 	if err != nil {
 		return nil, err
 	}

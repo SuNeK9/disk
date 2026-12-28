@@ -244,6 +244,8 @@ export LLM_REQUEST_RETRY=3
 disk -m=advisor -o=scan.txt -a=advice.json -l=en
 ```
 
+The advisor does not print per-request timing diagnostics; retry notices remain on stdout.
+
 The generated `advice.json` contains an array of recommendations with `id` bound to each entry:
 
 ```json
