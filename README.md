@@ -135,7 +135,7 @@ Used only when running `disk -m=advisor`:
 | `LLM_MODEL` | `gpt-4o-mini` | Model name passed in the chat completion request |
 | `LLM_REQUEST_BATCH` | `50` | Number of pending scan entries sent per API request |
 | `LLM_REQUEST_CONCURRENCY` | `5` | Maximum number of concurrent batch requests sent to the LLM |
-| `LLM_REQUEST_RETRY` | `3` | Maximum retry attempts per batch when an LLM request fails |
+| `LLM_REQUEST_RETRY` | `3` | Maximum attempts per batch, including the first request. If any batch exhausts its attempts, the advisor reports how many batches failed, exits with status 1 and leaves any existing advice file unchanged. |
 
 
 ## Installation & Running
