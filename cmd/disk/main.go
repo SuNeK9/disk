@@ -32,13 +32,13 @@ var (
 )
 
 func init() {
-	flag.StringVar(&methodType, "m", "scan", "Execution method: scan, clean, advice")
+	flag.StringVar(&methodType, "m", "scan", "Execution method: scan, advisor, clean")
 	flag.StringVar(&rootPath, "r", "", "Scan root path")
 	flag.StringVar(&outputPath, "o", "scan.txt", "Scan output file")
 	flag.Int64Var(&thresholdByte, "t", 1024*1024*1024, "File size threshold")
 	flag.IntVar(&parallelism, "j", 1, "Maximum number of parallel scan workers (1 uses the original scanner)")
 	flag.StringVar(&language, "l", "en", "Language environment")
-	flag.StringVar(&advicePath, "a", "", "AI advice JSON file (default advice.json in advise mode)")
+	flag.StringVar(&advicePath, "a", "", "AI advice JSON file (default advice.json in advisor mode)")
 	flag.StringVar(&usageType, "u", "logical", "File size statistics type (default `logical` size)")
 }
 
@@ -244,6 +244,6 @@ func main() {
 		adviseFile()
 	default:
 		fmt.Println(locales.GetMsg(constants.MAIN_METHOD_ERROR_KEY))
-		os.Exit(0)
+		os.Exit(1)
 	}
 }
