@@ -202,14 +202,14 @@ func (a *Advisor) Advise(entries []ScanEntry) ([]Advice, error) {
 		requestEntries = append(requestEntries, entry)
 	}
 
-	maxConcurrency := make(chan int, a.cfg.ConcurrencySize)
+	maxConcurrency := make(chan struct{}, a.cfg.ConcurrencySize)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	toRequestLen := len(requestEntries)
 	for start := 0; start < toRequestLen; start += a.cfg.BatchSize {
 		end := min(start+a.cfg.BatchSize, toRequestLen)
 		wg.Add(1)
-		maxConcurrency <- start
+		maxConcurrency <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() {

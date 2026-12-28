@@ -23,6 +23,7 @@ func (s *ScanFileInfo) GetSize() int64 {
 type ParallelScanner struct {
 	*Scanner
 	parallelism int
+	semaphore   chan struct{}
 }
 
 func NewParallelScanner(parallelism int, scanner *Scanner) *ParallelScanner {
@@ -32,6 +33,7 @@ func NewParallelScanner(parallelism int, scanner *Scanner) *ParallelScanner {
 	return &ParallelScanner{
 		Scanner:     scanner,
 		parallelism: parallelism,
+		semaphore:   make(chan struct{}, parallelism),
 	}
 }
 
@@ -76,15 +78,14 @@ func (p *ParallelScanner) Scan(path string) *ScanFileInfo {
 }
 
 func (p *ParallelScanner) calFilesSize(fileList []*ScanFileInfo) int64 {
-	maxChan := make(chan int, p.parallelism)
 	var wg sync.WaitGroup
-	for i, scanFile := range fileList {
-		maxChan <- i
+	for _, scanFile := range fileList {
+		p.semaphore <- struct{}{}
 		wg.Add(1)
 		go func(scanFile *ScanFileInfo) {
 			defer wg.Done()
 			defer func() {
-				<-maxChan
+				<-p.semaphore
 			}()
 			// file.Info() => sycall newfstatat
 			fileInfo, err := scanFile.file.Info()
