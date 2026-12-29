@@ -71,7 +71,7 @@ flowchart TD
 
 | Module / File | Responsibility |
 | :--- | :--- |
-| `cmd/disk/main.go` | Main CLI entry point: parses `-m`/`-r`/`-o`/`-t`/`-j`/`-l`/`-a`, loads locales, dispatches `scan` / `advisor` / `clean`, reads `LLM_*` environment variables, and binds `SIGINT`/`SIGTERM` via `signal.NotifyContext` |
+| `cmd/disk/main.go` | Main CLI entry point: parses `-m`/`-r`/`-o`/`-t`/`-j`/`-u`/`-l`/`-a`, loads locales, dispatches `scan` / `advisor` / `clean`, reads `LLM_*` environment variables, and binds `SIGINT`/`SIGTERM` via `signal.NotifyContext` |
 | `cmd/disk-tools/main.go` | Tooling CLI entry point: exports OpenAI tool schemas (`-m=info`) and executes `disk_scan` / `disk_delete` calls (`-m=call`) with optional `-allow-root` restriction |
 | `internal/scan/disk_scan.go` | Recursive scanner: skips symlinks, aggregates directory sizes in post-order, writes matching entries to the output file, formats units via `ConvertUnit`, and provides `ScanEntries` for structured in-memory results |
 | `internal/scan/parallel.go` | Bounded parallel scanner that skips symbolic links like the serial scanner |
@@ -110,6 +110,7 @@ flowchart TD
 | `-o` | `string` | `scan.txt` | Scan result output/input file path (if a directory is passed in `scan` mode, `scan.txt` is used inside it) |
 | `-t` | `int64` | `1073741824` | File/folder size threshold in bytes (default: 1 GB) |
 | `-j` | `int` | `1` | Maximum number of parallel scan workers; `1` keeps the original scanner |
+| `-u` | `string` | `logical` | Size used for scan thresholds and results: `logical` (file length) or `physical` (allocated space) |
 | `-l` | `string` | `en` | Output language environment (`en` or `zh`) |
 | `-a` | `string` | `""` | AI advice JSON file path (in `advisor` mode, defaults to `advice.json` if omitted; in `clean` mode, optionally loads advice from this file to display hints before each prompt) |
 
@@ -228,6 +229,14 @@ The tool removes any existing output file at `-o` before scanning, then writes m
 [File]:/path/to/ROOT/root_2.txt,11B
 [Folder]:/path/to/ROOT,51B
 ```
+
+To find files and folders using at least 1 GiB of disk space, select physical usage. A sparse file can exceed the threshold in logical mode but fall below it in physical mode.
+
+```bash
+disk -r=/path/to/ROOT -u=physical -t=1073741824 -o=physical.txt
+```
+
+On Unix the scanner counts allocated 512-byte blocks and falls back to file length if the system stat record is unavailable. On Windows it calls `GetCompressedFileSizeW`, which accounts for compression and sparse files.
 
 ### Step 2: Generate AI Cleanup Suggestions (Optional)
 
