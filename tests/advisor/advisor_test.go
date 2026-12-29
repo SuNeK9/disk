@@ -3,6 +3,7 @@ package advisor
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -119,4 +120,71 @@ func TestAdviseAndGuardrails(t *testing.T) {
 	if !found2 {
 		t.Fatal("excepted id 2")
 	}
+}
+
+func TestAdviseOmitsRequestTimingFromStdout(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		firstFails bool
+		wantOutput string
+	}{
+		{name: "successful request"},
+		{name: "retried request", firstFails: true, wantOutput: "Requesting the large model failed: 1 times\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempts := 0
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				attempts++
+				status := http.StatusOK
+				body := `{"choices":[{"message":{"content":"[{\"id\":\"1\",\"action\":\"keep\",\"risk\":\"low\",\"reason\":\"fixture\"}]"}}]}`
+				if tc.firstFails && attempts == 1 {
+					status = http.StatusServiceUnavailable
+					body = `{"error":{"message":"temporary failure"}}`
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+
+			output := filepath.Join(t.TempDir(), "stdout")
+			capture, err := os.Create(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := os.Stdout
+			os.Stdout = capture
+			defer func() {
+				os.Stdout = original
+				_ = capture.Close()
+			}()
+
+			adv := advisor.NewAdvisor(advisor.Config{BaseURL: "http://fixture.invalid/v1", HTTPClient: client, MaxRetry: 2}, context.Background())
+			result, err := adv.Advise([]advisor.ScanEntry{{Type: "File", Path: "/tmp/test-cache", Size: "1KB"}})
+			if err != nil || len(result) != 1 || result[0].Path != "/tmp/test-cache" {
+				t.Fatalf("Advise returned %v, %v", result, err)
+			}
+			wantAttempts := 1
+			if tc.firstFails {
+				wantAttempts = 2
+			}
+			if attempts != wantAttempts {
+				t.Fatalf("attempts = %d, want %d", attempts, wantAttempts)
+			}
+			os.Stdout = original
+			if err := capture.Close(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := string(data); got != tc.wantOutput {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOutput)
+			}
+		})
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
 }
