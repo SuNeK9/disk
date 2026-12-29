@@ -177,6 +177,7 @@ func IsProtectedPath(p string) bool {
 }
 
 // Advise returns cleanup suggestions for all entries, batching API calls.
+// If a batch exhausts its attempts, Advise returns an error and no partial results.
 func (a *Advisor) Advise(entries []ScanEntry) ([]Advice, error) {
 	if len(entries) == 0 {
 		return nil, nil
@@ -205,8 +206,10 @@ func (a *Advisor) Advise(entries []ScanEntry) ([]Advice, error) {
 	maxConcurrency := make(chan struct{}, a.cfg.ConcurrencySize)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
+	var totalBatches, failedBatches int
 	toRequestLen := len(requestEntries)
 	for start := 0; start < toRequestLen; start += a.cfg.BatchSize {
+		totalBatches++
 		end := min(start+a.cfg.BatchSize, toRequestLen)
 		wg.Add(1)
 		maxConcurrency <- struct{}{}
@@ -230,12 +233,19 @@ func (a *Advisor) Advise(entries []ScanEntry) ([]Advice, error) {
 					batchAdvice[i].Path = entry.Path
 				}
 			}
-			defer mu.Unlock()
 			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failedBatches++
+				return
+			}
 			results = append(results, batchAdvice...)
 		}()
 	}
 	wg.Wait()
+	if failedBatches > 0 {
+		return nil, fmt.Errorf("%d of %d advisor batches failed after %d attempts each", failedBatches, totalBatches, a.cfg.MaxRetry)
+	}
 	return results, nil
 }
 

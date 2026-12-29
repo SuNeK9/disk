@@ -136,7 +136,7 @@ flowchart TD
 | `LLM_MODEL` | `gpt-4o-mini` | 请求使用的模型名称 |
 | `LLM_REQUEST_BATCH` | `50` | 每次 API 请求打包的待处理条目数量 |
 | `LLM_REQUEST_CONCURRENCY` | `5` | 并发请求 LLM 批次的最大数量 |
-| `LLM_REQUEST_RETRY` | `3` | 单个批次请求失败时的最大重试次数 |
+| `LLM_REQUEST_RETRY` | `3` | 每个批次的最大请求次数（含首次请求）。若有批次在用尽所有尝试后仍未成功，程序会报告失败批次数并以状态码 1 退出，已有的建议文件保持不变。 |
 
 ## 安装与运行
 
