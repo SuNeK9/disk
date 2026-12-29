@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/shootercheng/disk/v3/internal/advisor"
@@ -27,6 +28,29 @@ func TestParseScanFileSkipsDeleted(t *testing.T) {
 	}
 	if entries[0].Path != "/tmp/cache.tmp" || entries[1].Type != "Folder" {
 		t.Fatalf("unexpected entries: %+v", entries)
+	}
+}
+
+func TestAdvisorResponseFormat(t *testing.T) {
+	// The input description already mentions id. Check the output fields specifically.
+	if !strings.Contains(advisor.SystemPromptEn, "id, path, action, risk") {
+		t.Error("English response rule must include the entry id")
+	}
+	if !strings.Contains(advisor.SystemPromptZh, "id、path、action、risk") {
+		t.Error("Chinese response rule must include the entry id")
+	}
+
+	var example []advisor.Advice
+	if err := json.Unmarshal([]byte(advisor.ResponseEg), &example); err != nil {
+		t.Fatalf("invalid response example: %v", err)
+	}
+	if len(example) == 0 {
+		t.Fatal("response example must include at least one item")
+	}
+	for i, item := range example {
+		if item.Id == "" {
+			t.Errorf("response example item %d has no id", i)
+		}
 	}
 }
 
