@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/shootercheng/disk/v3/internal/advisor"
@@ -149,25 +148,6 @@ type deleteItemResult struct {
 type deleteResult struct {
 	DryRun  bool               `json:"dry_run"`
 	Results []deleteItemResult `json:"results"`
-}
-
-func resolvePath(path string) (string, error) {
-	if runtime.GOOS == "windows" {
-		// Match Windows' handling of drive-relative paths and dot components.
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return "", err
-		}
-		path = abs
-	} else if !filepath.IsAbs(path) {
-		// Abs and Join would clean away link/.. before following the link.
-		wd, err := os.Getwd()
-		if err != nil {
-			return "", err
-		}
-		path = wd + string(os.PathSeparator) + path
-	}
-	return filepath.EvalSymlinks(path)
 }
 
 func (e *Executor) withinAllowRoot(target string) (bool, error) {
