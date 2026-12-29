@@ -71,7 +71,7 @@ flowchart TD
 
 | 模块 / 文件 | 职责说明 |
 | :--- | :--- |
-| `cmd/disk/main.go` | 主 CLI 入口：解析 `-m`/`-r`/`-o`/`-t`/`-j`/`-l`/`-a` 参数，加载语言包，分发 `scan` / `advisor` / `clean` 任务，读取 `LLM_*` 环境变量，并通过 `signal.NotifyContext` 监听 `SIGINT`、`SIGTERM` |
+| `cmd/disk/main.go` | 主 CLI 入口：解析 `-m`/`-r`/`-o`/`-t`/`-j`/`-u`/`-l`/`-a` 参数，加载语言包，分发 `scan` / `advisor` / `clean` 任务，读取 `LLM_*` 环境变量，并通过 `signal.NotifyContext` 监听 `SIGINT`、`SIGTERM` |
 | `cmd/disk-tools/main.go` | 工具 CLI 入口：输出 OpenAI 工具定义 JSON（`-m=info`），或执行 `disk_scan` / `disk_delete` 调用（`-m=call`），支持 `-allow-root` 限制操作目录 |
 | `internal/scan/disk_scan.go` | 递归扫描核心：跳过符号链接，后序汇总目录大小，将达到阈值的条目写入输出文件，提供 `ConvertUnit` 单位转换与 `ScanEntries` 结构化结果接口 |
 | `internal/scan/parallel.go` | 有界并行扫描器，与串行扫描器一样跳过符号链接 |
@@ -110,6 +110,7 @@ flowchart TD
 | `-o` | `string` | `scan.txt` | 扫描结果输出/读取文件路径（扫描模式下若传入目录，则默认使用其下的 `scan.txt`） |
 | `-t` | `int64` | `1073741824` | 文件/文件夹大小阈值，单位为字节（默认 1 GB） |
 | `-j` | `int` | `1` | 并行扫描的最大 worker 数；`1` 时使用原有扫描器 |
+| `-u` | `string` | `logical` | 扫描阈值和结果使用的大小。`logical` 按文件长度计算，`physical` 按实际占用空间计算 |
 | `-l` | `string` | `en` | 输出语言环境（`en` 或 `zh`） |
 | `-a` | `string` | `""` | AI 建议 JSON 文件路径（`advisor` 模式下留空时默认写入 `advice.json`；`clean` 模式下指定该参数会在每次确认前展示对应 AI 建议） |
 
@@ -227,6 +228,14 @@ disk -r=/path/to/ROOT -t=5 -o=scan.txt -l=zh
 [File]:/path/to/ROOT/root_2.txt,11B
 [Folder]:/path/to/ROOT,51B
 ```
+
+要查找实际占用至少 1 GiB 磁盘空间的文件和文件夹，可以使用物理占用模式。稀疏文件的逻辑长度可能超过阈值，但实际占用空间可能低于阈值。
+
+```bash
+disk -r=/path/to/ROOT -u=physical -t=1073741824 -o=physical.txt -l=zh
+```
+
+Unix 下按已分配块数乘以 512 字节计算，无法获取系统 stat 记录时回退到文件长度。Windows 下调用 `GetCompressedFileSizeW`，可反映压缩文件和稀疏文件的实际占用。
 
 ### 步骤 2：生成 AI 清理建议（可选）
 
